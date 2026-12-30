@@ -12,6 +12,7 @@ use crate::content::ContentObject;
 use crate::content::ContentObjectBase;
 use crate::content::GuideWaypoint;
 use crate::content::IReferenceCounted;
+use crate::content::Influence;
 use crate::content::MissionKind;
 use crate::content::NpcObjectInfo;
 use crate::content::PathDirection;
@@ -105,6 +106,9 @@ impl GameSupport {
     }
     fn load_player(&self, message: &Rc<CharacterLoadedMessage>) {
         GameSupport::remove_player(message.client);
+        if GameApi::single_player() {
+            Influence::clear();
+        }
 
         let player = ContentPlayer::new(message.client);
         ContentModule::current()

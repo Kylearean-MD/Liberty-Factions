@@ -662,6 +662,10 @@ pub trait ShipAiIContentCallback: Any {
     fn get_creation_type(&self) -> NpcCreationType {
         NpcCreationType::Other
     }
+    /// Liberty-Factions: the threat a pilot flees above when a player is part of it.
+    fn get_flee_cutoff(&self, usual: f32) -> f32 {
+        usual
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]

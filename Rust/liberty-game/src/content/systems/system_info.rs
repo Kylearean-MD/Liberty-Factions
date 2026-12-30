@@ -18,6 +18,7 @@ use crate::content::ControlledObject;
 use crate::content::Factions;
 use crate::content::Formation;
 use crate::content::GameSupport;
+use crate::content::Influence;
 use crate::content::NpcDirectives;
 use crate::content::NpcDirectivesBase;
 use crate::content::NpcObjectInfo;
@@ -379,6 +380,7 @@ impl SystemInfo {
         }
         ini.reset();
         self.load_ini(Some(&mut ini), true);
+        Influence::enter_system(self);
         self.load_trade_lanes();
         let personalities = self.npc_objects.borrow().clone();
         for personality in personalities {

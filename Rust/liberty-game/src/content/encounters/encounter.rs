@@ -15,6 +15,8 @@ use crate::content::Factions;
 use crate::content::Formation;
 use crate::content::GameSupport;
 use crate::content::GoodCount;
+use crate::content::Heat;
+use crate::content::HeatWing;
 use crate::content::NpcDirectives;
 use crate::content::NpcDirectivesInfo;
 use crate::content::NpcNameInfo;
@@ -442,9 +444,14 @@ impl Encounter {
             if ship.is_in_combat() {
                 let zone_info =
                     SystemInfo::require(self.system.get()).require_zone(self.zone.get());
-                if ship.threat_count.get() as u32
-                    >= zone_info.population.max_battle_size.get() as u32
-                {
+                let battle_size = Heat::crowd_limits(
+                    self.system.get(),
+                    self,
+                    zone_info.population.max_battle_size.get() as u32,
+                    0,
+                )
+                .0;
+                if ship.threat_count.get() as u32 >= battle_size {
                     continue;
                 }
             } else {
@@ -461,6 +468,7 @@ impl Encounter {
                             .population
                             .relief_time
                             .get()
+                            / Heat::urgency(self.system.get(), self)
                     {
                         continue;
                     }
@@ -474,75 +482,101 @@ impl Encounter {
                     || formation.created_since_reroll.get() < formation.times_to_create.get())
                 && formation.faction.get() != ReputationGroupId::none()
             {
-                let mut archetypes_found = false;
-                let formation_ships = formation.ships.borrow().clone();
-                for formation_ship in formation_ships {
-                    let archetype = if formation_ship.npc_ship_archetype.get().id == 0 {
-                        Factions::pick_npc_ship_archetype(
-                            formation.faction.get(),
-                            &formation_ship.classes,
-                            -1,
-                        )
-                    } else {
-                        let module = ContentModule::current();
-                        let archetypes = module.npc_ship_archetypes.borrow();
-                        NpcShipArchetype::find(
-                            formation_ship.npc_ship_archetype.get().id,
-                            &archetypes,
-                        )
-                    };
-                    archetypes_found = archetype.is_some();
-                    *formation_ship.archetype.borrow_mut() = archetype;
-                    if !archetypes_found {
-                        break;
-                    }
+                let wings =
+                    Heat::respond(self.system.get(), self.difficulty.get(), &formation, &ship);
+                if wings.is_empty() {
+                    count = self.spawn_wing(spawn, &formation, *forced, density, None);
                 }
-                if archetypes_found {
-                    formation
-                        .created_since_reroll
-                        .set(formation.created_since_reroll.get().wrapping_add(1));
-                    if *forced || self.check_density(spawn.transform.get(), density, &formation) {
-                        let mut ships: Vec<Rc<NpcShipInfo>> = Vec::new();
-                        let mut created: Vec<Rc<NpcShip>> = Vec::new();
-                        let placement = MetaBehaviorRoute::new();
-                        self.create_ships(spawn, &placement, &formation, &mut ships);
-                        if !ships.is_empty() {
-                            let system = SystemInfo::require(self.system.get());
-                            if placement.r#type.get() == ArrivalMethod::Object {
-                                system.create_ships(
-                                    &ships,
-                                    placement.home.get(),
-                                    Some(&mut created),
-                                );
-                            } else {
-                                system.create_ships(&ships, ObjectId::none(), Some(&mut created));
-                                if spawn.nearby {
-                                    let handler = (GcsHandlers::require(GcsHandlerKind::Phantom)
-                                        as Rc<dyn Any>)
-                                        .downcast::<GcsPhantomHandler>()
-                                        .unwrap_or_else(|_| panic!("Specified cast is not valid."));
-                                    for npc in created.iter() {
-                                        handler.add_pending_hail(
-                                            npc.get_id(),
-                                            SpaceSupport::ANY_PHANTOM.as_ref(),
-                                            30,
-                                        );
-                                    }
-                                }
-                            }
-                            for npc in created.iter() {
-                                formation.spawned.borrow_mut().push(npc.get_id());
-                            }
-                        }
-                        count = ships.len() as i32;
-                        for info in ships.iter() {
-                            info.delete();
-                        }
-                    }
+                let home_faction = formation.faction.get();
+                for (index, wing) in wings.iter().enumerate() {
+                    formation.faction.set(wing.faction);
+                    let forced = *forced || index > 0;
+                    count += self.spawn_wing(spawn, &formation, forced, density, Some(wing));
                 }
+                formation.faction.set(home_faction);
             }
             if count != 0 && !*forced {
                 break;
+            }
+        }
+        count
+    }
+    /// Creates one group of ships of the formation's current faction.
+    fn spawn_wing(
+        &self,
+        spawn: &Rc<SpawnLocation>,
+        formation: &Rc<EncounterFormation>,
+        forced: bool,
+        density: &[Rc<EncounterDensity>],
+        wing: Option<&HeatWing>,
+    ) -> i32 {
+        let mut count = 0;
+        let mut archetypes_found = false;
+        let formation_ships = formation.ships.borrow().clone();
+        for (index, formation_ship) in formation_ships.into_iter().enumerate() {
+            let sent = wing.and_then(|wing| wing.ships[index].clone());
+            let archetype = if sent.is_some() {
+                sent
+            } else if formation_ship.npc_ship_archetype.get().id == 0 {
+                Factions::pick_npc_ship_archetype(
+                    formation.faction.get(),
+                    &formation_ship.classes,
+                    -1,
+                )
+            } else {
+                let module = ContentModule::current();
+                let archetypes = module.npc_ship_archetypes.borrow();
+                NpcShipArchetype::find(formation_ship.npc_ship_archetype.get().id, &archetypes)
+            };
+            archetypes_found = archetype.is_some();
+            *formation_ship.archetype.borrow_mut() = archetype;
+            if !archetypes_found {
+                break;
+            }
+        }
+        if archetypes_found {
+            formation
+                .created_since_reroll
+                .set(formation.created_since_reroll.get().wrapping_add(1));
+            if forced || self.check_density(spawn.transform.get(), density, formation) {
+                let mut ships: Vec<Rc<NpcShipInfo>> = Vec::new();
+                let mut created: Vec<Rc<NpcShip>> = Vec::new();
+                let placement = MetaBehaviorRoute::new();
+                self.create_ships(spawn, &placement, formation, &mut ships);
+                if !ships.is_empty() {
+                    let system = SystemInfo::require(self.system.get());
+                    if placement.r#type.get() == ArrivalMethod::Object {
+                        system.create_ships(&ships, placement.home.get(), Some(&mut created));
+                    } else {
+                        system.create_ships(&ships, ObjectId::none(), Some(&mut created));
+                        if spawn.nearby {
+                            let handler = (GcsHandlers::require(GcsHandlerKind::Phantom)
+                                as Rc<dyn Any>)
+                                .downcast::<GcsPhantomHandler>()
+                                .unwrap_or_else(|_| panic!("Specified cast is not valid."));
+                            for npc in created.iter() {
+                                handler.add_pending_hail(
+                                    npc.get_id(),
+                                    SpaceSupport::ANY_PHANTOM.as_ref(),
+                                    30,
+                                );
+                            }
+                        }
+                    }
+                    for npc in created.iter() {
+                        formation.spawned.borrow_mut().push(npc.get_id());
+                    }
+                    if let Some(wing) = wing {
+                        let player = (spawn.player_ship() as Rc<dyn Any>)
+                            .downcast::<PlayerShip>()
+                            .unwrap_or_else(|_| panic!("Specified cast is not valid."));
+                        wing.provoke(&created, &player);
+                    }
+                }
+                count = ships.len() as i32;
+                for info in ships.iter() {
+                    info.delete();
+                }
             }
         }
         count

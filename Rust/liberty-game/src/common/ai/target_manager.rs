@@ -419,6 +419,14 @@ impl TargetManager {
         }
         0.0
     }
+    /// Whether a player is one of the hostile ships that [`Self::get_threat`] counts.
+    pub fn is_threatened_by_player(&self) -> bool {
+        self.pilot().surroundings.get_ships().iter().any(|ship| {
+            ship.is_player()
+                && (ship.get_their_attitude() <= Reputation::HOSTILE_REPUTATION
+                    || ship.get_my_attitude() <= Reputation::HOSTILE_REPUTATION)
+        })
+    }
     pub fn in_attack_order(&self, ship: &Rc<ShipInfo>) -> bool {
         let pilot = self.pilot();
         let orders = Self::count_attack_orders(&pilot.personality);

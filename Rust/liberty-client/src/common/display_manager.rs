@@ -4,6 +4,7 @@ use crate::PerformanceOptions;
 use crate::PerformanceOptionsCallbackClass;
 use crate::PerformanceOptionsCallbackClassBase;
 use crate::common::DisplayMode;
+use crate::common::FactionPanel;
 use crate::common::Font;
 use crate::common::FrameTiming;
 use crate::common::GlCapability;
@@ -413,6 +414,7 @@ impl DisplayManager {
     pub fn end_scene() {
         RenderHost::batcher().flush(true);
         PerformanceMetrics::draw();
+        FactionPanel::draw();
         RenderHost::pipeline().borrow_mut().end_scene();
         end_text_frame();
 

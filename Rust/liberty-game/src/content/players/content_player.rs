@@ -10,6 +10,7 @@ use crate::common::ai::BehaviorType;
 use crate::content::ContentModule;
 use crate::content::ContentTime;
 use crate::content::ControlledObject;
+use crate::content::FactionReport;
 use crate::content::IReferenceCounted;
 use crate::content::MissionCreateInfo;
 use crate::content::MissionCreateInfoBase;
@@ -28,6 +29,7 @@ use crate::content::VisitedNpc;
 use crate::content::bases::BaseInfo;
 use crate::content::docking::GateLocks;
 use crate::content::messages::MissionStartedMessage;
+use crate::content::players::CombatRating;
 use crate::content::players::ContentPlayerStats;
 use crate::content::players::PlayerShip;
 use crate::content::players::TradeLaneAccess;
@@ -500,6 +502,7 @@ impl ContentPlayer {
     pub fn load(&self, ini: &mut IniReader) {
         self.visited_npcs.borrow_mut().clear();
         self.known.borrow_mut().clear();
+        self.stats.combat_rating.set(CombatRating::START);
 
         let state = ini.position();
         while ini.read_header() {
@@ -697,6 +700,27 @@ impl ContentPlayer {
         let count = killed.get(&r#type).copied().unwrap_or_default();
         killed.insert(r#type, count.wrapping_add(1));
     }
+    /// Raises the combat rating for destroying a ship of this level.
+    pub fn add_combat_kill(&self, level: i32) {
+        if !CombatRating::is_enabled() {
+            return;
+        }
+        let rating = self.get_combat_rating();
+        let raised = CombatRating::after_kill(rating, level);
+        self.stats.combat_rating.set(raised);
+        FactionReport::event(format!(
+            "Combat rating {raised:.2} (+{:.2}) for a level {level} ship",
+            raised - rating
+        ));
+        self.show_combat_rating();
+    }
+    pub fn get_combat_rating(&self) -> f32 {
+        self.stats.combat_rating.get()
+    }
+    /// Lets NPC pilots see the combat rating as this player's strength.
+    fn show_combat_rating(&self) {
+        Reputations::set_rank(self.get_reputation(), self.get_combat_rating().floor());
+    }
     pub fn add_time(&self, time: f32) {
         self.stats
             .total_time_played
@@ -756,7 +780,11 @@ impl ContentPlayer {
             }
             rank = point.rank as u32;
         }
-        Reputations::set_rank(self.get_reputation(), rank as f32);
+        if CombatRating::is_enabled() {
+            self.show_combat_rating();
+        } else {
+            Reputations::set_rank(self.get_reputation(), rank as f32);
+        }
 
         if self.story_state.get() == StoryState::End {
             let mut player_rank = 0;

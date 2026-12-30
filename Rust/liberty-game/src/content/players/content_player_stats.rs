@@ -5,6 +5,7 @@ use crate::common::SystemId;
 use crate::content::ContentModule;
 use crate::content::MissionKind;
 use crate::content::VectorSet;
+use crate::content::players::CombatRating;
 use crate::content::players::ToughnessPoint;
 use crate::server::GameApi;
 use liberty_files::ini::IniReader;
@@ -20,6 +21,8 @@ pub struct ContentPlayerStats {
     pub ship_types_killed: RefCell<BTreeMap<ArchetypeId, i32>>,
     pub random_missions_completed: RefCell<BTreeMap<MissionKind, i32>>,
     pub total_time_played: Cell<f32>,
+    /// Liberty-Factions: see [`CombatRating`].
+    pub combat_rating: Cell<f32>,
     pub systems_visited: Rc<VectorSet<SystemId>>,
     pub bases_visited: Rc<VectorSet<BaseId>>,
     pub holes_visited: Rc<VectorSet<ObjectId>>,
@@ -35,6 +38,7 @@ impl ContentPlayerStats {
             ship_types_killed: RefCell::new(BTreeMap::new()),
             random_missions_completed: RefCell::new(BTreeMap::new()),
             total_time_played: Cell::new(0.0),
+            combat_rating: Cell::new(CombatRating::START),
             systems_visited: VectorSet::new(),
             bases_visited: VectorSet::new(),
             holes_visited: VectorSet::new(),
@@ -73,6 +77,10 @@ impl ContentPlayerStats {
             "total_time_played = {}\r\n",
             format_fixed_6(self.total_time_played.get())
         ));
+        let rating = self.combat_rating.get();
+        if rating > CombatRating::START {
+            file.push_str(&format!("combat_rating = {}\r\n", format_fixed_6(rating)));
+        }
 
         for system in self.systems_visited.base.borrow().iter() {
             file.push_str(&format!("sys_visited = {}\r\n", system));
@@ -101,6 +109,12 @@ impl ContentPlayerStats {
                 .or_insert(count);
         } else if ini.is_value("total_time_played") {
             self.total_time_played.set(ini.get_float(0));
+        } else if ini.is_value("combat_rating") {
+            let rating = ini.get_float(0);
+            if rating.is_finite() {
+                self.combat_rating
+                    .set(rating.clamp(CombatRating::START, CombatRating::MAX));
+            }
         } else if ini.is_value("sys_visited") {
             self.systems_visited
                 .add_unique(&SystemId::new(ini.get_int(0) as u32));

@@ -21,6 +21,8 @@ use crate::content::ContentObjectBase;
 use crate::content::ControlledObject;
 use crate::content::DockReservation;
 use crate::content::EmpathyEvent;
+use crate::content::Heat;
+use crate::content::Influence;
 use crate::content::LootProperties;
 use crate::content::NpcDirectives;
 use crate::content::NpcDirectivesBase;
@@ -952,11 +954,23 @@ impl SpaceSupport {
                             destroyed.killer.get()
                         },
                     );
+                    if npc.is_space_pop() {
+                        let killer = if player != ObjectId::none() && player == any {
+                            player
+                        } else {
+                            destroyed.killer.get()
+                        };
+                        Influence::ship_killed(system, npc.get_affiliation(), killer);
+                        Heat::ship_killed(system, npc.get_affiliation(), killer);
+                    }
                     if let Some(npc_ship) = &npc_ship {
                         replaced = support.replace_leader(Some(npc_ship));
                     }
                     if let Some(killer) = ContentPlayer::find_by_ship(destroyed.killer.get()) {
                         killer.add_ship_kill(npc.npc_directives_base().ship_archetype);
+                        if let Some(npc_ship) = &npc_ship {
+                            killer.add_combat_kill(npc_ship.get_rank());
+                        }
                     }
                 }
                 if let Some(npc_ship) = &npc_ship

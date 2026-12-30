@@ -1,5 +1,6 @@
 use crate::content::ContentModule;
 use crate::content::Formation;
+use crate::content::Influence;
 use crate::content::LootProperties;
 use crate::content::NpcShipArchetype;
 use crate::content::PhantomLoot;
@@ -78,6 +79,7 @@ impl ContentData {
         SystemInfo::clear_all();
         ShipClasses::clear();
         Empathy::clear();
+        Influence::clear();
         FactionProperties::clear();
         NpcShipArchetype::clear_all();
         Pilots::clear();

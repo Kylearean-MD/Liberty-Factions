@@ -14,7 +14,9 @@ use crate::content::ContentModule;
 use crate::content::ControlledObject;
 use crate::content::ControlledObjectBase;
 use crate::content::CountedReference;
+use crate::content::FactionReport;
 use crate::content::GameSupport;
+use crate::content::Influence;
 use crate::content::NpcDirectives;
 use crate::content::NpcDirectivesBase;
 use crate::content::NpcDirectivesInfo;
@@ -39,6 +41,7 @@ use crate::content::meta_behaviors::MetaBehavior;
 use crate::content::meta_behaviors::MetaBehaviorBase;
 use crate::content::meta_behaviors::MetaBehaviorInfo;
 use crate::content::meta_behaviors::MetaBehaviorType;
+use crate::content::players::CombatRating;
 use crate::content::players::ContentPlayer;
 use crate::content::random_missions::FactionProperties;
 use crate::content::space::NpcGroups;
@@ -634,6 +637,13 @@ impl ShipAiIContentCallback for NpcShip {
         distance: &mut f32,
     ) -> bool {
         let mut result = false;
+        if reason == ShipAiIContentCallbackFleeReason::SceneTooTough && Influence::is_enabled() {
+            FactionReport::event(format!(
+                "Outmatched: {} of level {} flees",
+                FactionReport::faction_name(self.get_affiliation()),
+                self.get_rank()
+            ));
+        }
 
         let behavior = self.behavior.object.borrow().clone();
         if self.flee_mode.get() != FleeDestinationType::None {
@@ -715,5 +725,12 @@ impl ShipAiIContentCallback for NpcShip {
     }
     fn get_creation_type(&self) -> NpcCreationType {
         self.creation_type
+    }
+    fn get_flee_cutoff(&self, usual: f32) -> f32 {
+        if self.is_space_pop() {
+            CombatRating::flee_cutoff(usual)
+        } else {
+            usual
+        }
     }
 }

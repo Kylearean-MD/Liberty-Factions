@@ -3,6 +3,7 @@ use crate::common::IdString;
 use crate::common::NicknameId;
 use crate::common::ReputationGroupId;
 use crate::common::WeightedVector;
+use crate::content::Heat;
 use crate::content::NpcRanges;
 use crate::content::SystemZone;
 use crate::content::encounters::Encounter;
@@ -117,6 +118,26 @@ impl ZonePopulation {
     fn encounter_at(&self, index: usize) -> Rc<Encounter> {
         self.encounters.base.borrow()[index].0.clone()
     }
+    /// Liberty-Factions: see [`Heat::urgency`].
+    fn urgency(&self, encounter: &Encounter) -> f32 {
+        Heat::urgency(self.required_system().get_id(), encounter)
+    }
+    /// Liberty-Factions: see [`Heat::crowd_limits`].
+    fn crowd_limit(&self, most: u32) -> u32 {
+        let system = self.required_system().get_id();
+        let encounters = self.encounters.base.borrow();
+        encounters
+            .iter()
+            .map(|(encounter, _)| Heat::crowd_limits(system, encounter, 0, most).1)
+            .fold(most, u32::max)
+    }
+    fn highest_urgency(&self) -> f32 {
+        let encounters = self.encounters.base.borrow();
+        encounters
+            .iter()
+            .map(|(encounter, _)| self.urgency(encounter))
+            .fold(1.0, f32::max)
+    }
     pub fn spawn(&self, spawn: &Rc<SpawnLocation>, time: f32, scale: f32, density: u32) -> i32 {
         let spawned = self.update_encounters(spawn, time);
         let mut picked = 0;
@@ -125,6 +146,7 @@ impl ZonePopulation {
             let mut index = 0;
             while index < self.encounters.base.borrow().len() {
                 let weight = self.encounters.base.borrow()[index].1;
+                let weight = weight * self.urgency(&self.encounter_at(index));
                 choices.base.borrow_mut().push((index as i32, weight));
                 index += 1;
             }
@@ -149,6 +171,7 @@ impl ZonePopulation {
         } else {
             density
         };
+        let most = self.crowd_limit(most);
         let count = NpcGroups::count_ships_in_view(
             &self.required_system(),
             place,
@@ -165,6 +188,7 @@ impl ZonePopulation {
         }
         let mut chance = (most as f32 * scale - count as f32) * 0.33333334
             / (self.repopulation_time.get() / scale * 0.33333334);
+        chance *= self.highest_urgency();
         chance = if chance > 0.0 { chance } else { 0.0 };
         chance = if chance < 1.0 { chance } else { 1.0 };
         GameRandom::chance(chance)

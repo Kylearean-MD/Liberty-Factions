@@ -57,6 +57,19 @@ impl FleeBehavior {
             .upgrade()
             .expect("The object is no longer shared.")
     }
+    /// The part of the strength around it that must be hostile for the pilot to flee.
+    pub fn threat_cutoff(manager: &BehaviorManager) -> f32 {
+        let pilot = &manager.pilot;
+        let personality = &pilot.personality;
+        let usual = personality.get_toughness_ratio(personality.job.flee_scene_threat_style.get());
+        let callback = manager.content_callback.borrow().clone();
+        match callback {
+            Some(callback) if pilot.targets.is_threatened_by_player() => {
+                callback.get_flee_cutoff(usual)
+            }
+            _ => usual,
+        }
+    }
     pub fn formation(&self) -> Rc<dyn Behavior> {
         self.base.manager().get(BehaviorType::Formation)
     }
@@ -98,11 +111,7 @@ impl Behavior for FleeBehavior {
         if flee {
             self.reason.set(ShipAiIContentCallbackFleeReason::Damaged);
         }
-        if pilot.targets.threat.get()
-            > pilot
-                .personality
-                .get_toughness_ratio(job.flee_scene_threat_style.get())
-        {
+        if pilot.targets.threat.get() > Self::threat_cutoff(&self.base.manager()) {
             flee = true;
             self.reason
                 .set(ShipAiIContentCallbackFleeReason::SceneTooTough);
