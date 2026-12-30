@@ -7,6 +7,7 @@ The test characters live in their own profile (target\test-profile), so your rea
   .\new-character.ps1
   .\new-character.ps1 -Money 50000 -Base Li01_02_Base
   .\new-character.ps1 -Rep 'fc_j_grp=0.9', 'li_p_grp=-0.7'
+  .\new-character.ps1 -Cargo fc_j_gun01_mark02
 #>
 param(
     [int]$Money = 2000,
@@ -14,6 +15,8 @@ param(
     [string]$Base = 'Li01_01_Base',
     # Standings that differ from the usual start, each as faction=value from -1 to 1.
     [string[]]$Rep = @(),
+    # Equipment or commodities in the hold, one of each.
+    [string[]]$Cargo = @(),
     # The Freelancer DATA folder, or the folder that holds it.
     [string]$Data = $env:LIBERTY_DATA,
     [string]$Settings = 'Factions.enabled=true;Factions.panel=true',
@@ -30,6 +33,9 @@ foreach ($entry in ($Rep -split ',')) {
     if ($entry -notmatch '^\s*(\w+)\s*=\s*(-?(?:0?\.\d+|[01](?:\.\d+)?))\s*$') { throw "'$entry' is not a standing such as fc_j_grp=0.9." }
     $standings[$Matches[1].ToLower()] = $Matches[2]
 }
+
+$items = @($Cargo -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+foreach ($item in $items) { if ($item -notmatch '^\w+$') { throw "'$item' is not an item such as fc_j_gun01_mark02." } }
 
 # Like the game, look for DATA in this folder and the ones above it when none is given.
 $folders = @()
@@ -51,6 +57,7 @@ $lines = foreach ($line in ($latin.GetString([IO.File]::ReadAllBytes($template))
         '^\s*(;|$)' { break }
         '^\s*(locked_gate|pos|rotate|log)\s*=' { break }
         '^\s*money\s*=' { "money = $Money"; break }
+        '^\s*cargo\s*=' { $line; foreach ($item in $items) { "cargo = $item, 1" }; $items = @(); break }
         '^\s*system\s*=' { "system = $system"; "base = $Base"; "last_base = $Base"; break }
         '^\s*house\s*=\s*[^,]+,\s*(\w+)' {
             $faction = $Matches[1].ToLower()

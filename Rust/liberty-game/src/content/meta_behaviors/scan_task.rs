@@ -1,4 +1,3 @@
-use crate::GameRandom;
 #[cfg(feature = "testing")]
 use crate::TestHooks;
 use crate::common::Archetype;
@@ -16,8 +15,10 @@ use crate::content::BehaviorTaskStatus;
 use crate::content::ContentModule;
 use crate::content::ControlledObject;
 use crate::content::DirectiveList;
+use crate::content::GearScan;
 use crate::content::NpcDirectives;
 use crate::content::NpcShip;
+use crate::content::Permits;
 use crate::content::ReputationScale;
 use crate::content::VectorSet;
 use crate::content::behavior_task_destruct;
@@ -219,6 +220,18 @@ impl ScanTask {
         }
         self.loot_timer.set(-1.0);
     }
+    /// Stops a scan that the player was told about, and says so. The patrol may try again.
+    fn break_off(&self) {
+        let target = self.target.get();
+        if matches!(
+            self.state.get(),
+            ScanState::Announcing | ScanState::Reapproaching
+        ) && GearScan::tell_broken_off(&self.required_owner(), target)
+        {
+            remove_first(&self.checked_ships, target);
+        }
+        self.cancel();
+    }
     pub fn check_target_lost(&self) -> bool {
         let ship = self
             .required_owner()
@@ -272,6 +285,10 @@ impl ScanTask {
             self.state.set(ScanState::Off);
         }
     }
+    /// Whether the pilot speaks before and after the scan.
+    fn announces(&self) -> bool {
+        self.announce.get() || GearScan::warns(&self.required_owner(), self.target.get())
+    }
     pub fn find_target(&self) -> bool {
         if ContentModule::current().scan_clamp.get() {
             return false;
@@ -308,7 +325,10 @@ impl ScanTask {
             }
 
             let npc = group[0].clone();
-            if npc.npc_directives_base().being_scanned.get() || npc.in_trade_lane() {
+            if npc.npc_directives_base().being_scanned.get()
+                || npc.in_trade_lane()
+                || GearScan::has_just_launched(npc.get_id())
+            {
                 continue;
             }
 
@@ -347,7 +367,7 @@ impl ScanTask {
 
             if attitude >= minimum_attitude
                 && attitude <= maximum_attitude
-                && GameRandom::chance(self.scan_chance.get())
+                && GearScan::is_scanned(&owner, ship, self.scan_chance.get())
             {
                 npc.npc_directives_base().being_scanned.set(true);
                 self.target.set(npc.get_id());
@@ -413,7 +433,7 @@ impl ScanTask {
                 && state >= ScanState::Approaching
                 && state <= ScanState::ReportingCargo
             {
-                self.cancel();
+                self.break_off();
             }
         } else if let Ok(exit) = any.clone().downcast::<SystemExitMessage>() {
             if self.state.get() != ScanState::Searching
@@ -466,6 +486,16 @@ impl ScanTask {
         {
             self.demand_age.set(self.demand_age.get() + seconds);
         }
+        if matches!(
+            self.state.get(),
+            ScanState::Announcing | ScanState::Reapproaching
+        ) {
+            self.elapsed.set(self.elapsed.get() + seconds);
+            if GearScan::is_too_slow(self.target.get(), self.elapsed.get()) {
+                self.break_off();
+                return;
+            }
+        }
         let mut stop = true;
         loop {
             match self.state.get() {
@@ -503,7 +533,11 @@ impl ScanTask {
                     );
 
                     let distance = self.required_owner().get_position().distance(position);
-                    if distance < self.scan_range.get() as f32 {
+                    let mut range = self.scan_range.get() as f32;
+                    if self.state.get() == ScanState::Reapproaching {
+                        range = GearScan::reach(self.target.get(), range);
+                    }
+                    if distance < range {
                         self.state
                             .set(if self.state.get() == ScanState::Approaching {
                                 ScanState::InRange
@@ -516,7 +550,7 @@ impl ScanTask {
                     stop = true;
                 }
                 ScanState::InRange => {
-                    if !self.announce.get() {
+                    if !self.announces() {
                         self.state.set(ScanState::Reapproaching);
                         stop = false;
                         continue;
@@ -524,6 +558,8 @@ impl ScanTask {
                     #[cfg(feature = "testing")]
                     TestHooks::raise_ship_hailed(self.target.get());
                     self.send_scan_event(GcsEventKind::ScanAnnounced, ObjectId::none());
+                    GearScan::tell(&self.required_owner(), self.target.get());
+                    self.elapsed.set(0.0);
                     self.state.set(ScanState::Announcing);
                     stop = true;
                 }
@@ -617,7 +653,11 @@ impl ScanTask {
         *self.cargo.borrow_mut() = None;
         let mut level = 0;
         let mut space = -1.0f32;
-        let wanted_cargo = properties.scan.cargo.base.borrow().clone();
+        let wanted_cargo = if Permits::lets_cargo_pass(owner.get_affiliation(), self.target.get()) {
+            Vec::new()
+        } else {
+            properties.scan.cargo.base.borrow().clone()
+        };
         for wanted in &wanted_cargo {
             if let Some(description) = info.cargo.next_of_archetype(wanted.archetype.get(), None) {
                 let occupied = description.get_cargo_space_occupied();
@@ -631,7 +671,9 @@ impl ScanTask {
 
         let cargo = self.cargo.borrow().clone();
         let Some(cargo) = cargo else {
-            if self.announce.get() {
+            let objected = GearScan::inspect(&owner, self.target.get(), &info.cargo, true);
+            if self.announces() && !objected {
+                GearScan::tell_clean(&owner, self.target.get());
                 self.send_scan_event(GcsEventKind::ScanNothingFound, ObjectId::none());
             }
             self.cancel();
@@ -639,6 +681,8 @@ impl ScanTask {
             return true;
         };
 
+        // The pilot speaks about the cargo, so the chat alone tells about the guns.
+        GearScan::inspect(&owner, self.target.get(), &info.cargo, false);
         let mut good = self.good.get();
         GameApi::translate_archetype_to_good(cargo.get_archetype_id(), &mut good);
         self.good.set(good);
@@ -682,6 +726,7 @@ impl ScanTask {
             self.progress_at.set(0.0);
             self.received.set(0);
             self.send_cargo_found();
+            GearScan::tell_demand(&owner, self.target.get(), self.good.get());
             self.state.set(ScanState::ReportingCargo);
             stop = true;
         }

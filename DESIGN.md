@@ -22,7 +22,11 @@ One data file gives each faction:
 
 Tolls, permits and perks are read from the profile. Example: the Junkers hold scrap metal, through salvage and smuggling.
 
+The profiles are in `Rust/liberty-game/src/content/faction_profiles.ini`: 46 factions, with needs and territory taken from the game's own markets and bases. Only the Junkers are gone over. The rest are drafts. Each also names a headquarters. Story-only factions have none.
+
 ## Standings
+
+Limits: Hostile to -0.6, Unwelcome to -0.2, Neutral to +0.6, Partner from there. A Member is a Partner who has joined, which needs a way to join (step 4). The reputation screen shows the standing, and a faction's page shows its profile. The table is the plan: of it, only tolls and refused lanes work so far.
 
 | Standing | Trade lanes | Permits | Other |
 |---|---|---|---|
@@ -37,6 +41,47 @@ Tolls, permits and perks are read from the profile. Example: the Junkers hold sc
 - Trespassers are warned before they are punished.
 - There is always a way back: bribes and amnesty jobs.
 - Alliances cost something: membership closes rivals' doors.
+
+## Tolls and territory
+
+- Every trade lane has an owner in the game's data. In Liberty it is always the police.
+- The normal toll is 3 credits a kilometer of lane, so 90 to 315 in Liberty. A toll covers its lane for 10 minutes, both ways, so nobody pays twice when pirates stop the ride.
+- A player who cannot pay rides on credit. Each such ride costs 0.01 reputation with the owner. The debt is paid in full in space, as soon as the player has the money. It is kept in the save, and shown on the faction's page.
+- A Hostile player is refused, and has to fly.
+- The lane's owner hails the player from the ring when a toll is paid, put on credit or refused, and by comm when a debt is paid off. In Liberty, two toll collectors with their own recordings, Walt and Dolores, take turns. Elsewhere it is a pilot, with lines that the game recorded for cargo scans. The chat always says what happened. The voice comes the first time for each kind of event after loading, and about one time in three after that.
+- A base's space reaches 10 km. The nearest base decides whose space it is.
+- An Unwelcome player there is warned, and has 2 minutes to dock or leave. After that, each minute costs 0.05 reputation and adds 1 heat. A Hostile player is only told.
+- Nothing is charged or counted while a mission is running, or inside a trade lane.
+- The base hails the player over the comm, with a pilot's voice and face from its faction and lines the game already has: to keep out, when the trespass counts, or a threat when Hostile. A hail lost to another transmission, such as the clearance to launch, is repeated until it is heard. Tolls and warnings are also written in the chat.
+
+## Gear scans
+
+- Each faction's own guns (`fc_j_gun01_mark02` is the Junkers') have a lowest standing in the game's shops. A player below it has no permission to carry the gun, mounted or not. A gun that no shop sells is for Partners. The houses' guns are sold everywhere and are never an offense.
+- Only a scan finds it. The scans are the game's own: patrols that already look for contraband. Those who are Unwelcome are scanned twice as often. Every patrol now says so when it scans the player, also pirates, who used to do it without a word, and the chat shows it. A pilot who is drawn into a fight, or does not get close enough within 30 seconds, breaks off and may try again later. Nobody scans the player in the first 30 seconds after launch.
+- The gun's card says whose it is, the standing it needs and the player's own: at the dealer, in the inventory, and for loot in space.
+- Only the faction whose gun it is objects. It fines the player a quarter of the guns' price, at least 100 credits, and takes 0.03 standing. Who cannot pay owes it, like a toll. The guns stay.
+- After a fine, that faction leaves the player's guns alone for 10 minutes. A scan in that time ends with the usual "you're clean" line, and the chat says how long is left. When a scan finds cargo that they want as well, the pilot demands the cargo, and the chat tells about both.
+
+## Permits
+
+- A permit gives a Neutral player a Partner's freedom to carry the faction's guns. Pirates scan for ordinary cargo that they want, and theirs also pays them off: they leave the cargo alone. The others still look for contraband.
+- The faction's people sell it in bars, anywhere, among their other offers. It costs 3000 credits at a standing of 0, less for those they like and more for those they do not. Partners need none, and nobody sells to those who are Unwelcome.
+- It lasts 120 minutes in space and is kept in the save. The player is told 10 minutes before the end, and can buy the next one from then on.
+- People in bars do not speak to those below a standing of 0, except to sell a permit, and then they offer nothing else.
+- The chat tells the time left at each launch, and the debug panel shows it all the time. The faction's page shows the time left or the price. The card of a gun says when a permit covers it.
+- Only factions with guns of their own sell permits. Companies and houses have nothing to permit yet.
+- Next: doing what a faction lives by in its space, such as salvage in the Junkers' debris fields, without a permit.
+
+## Voices (Liberty's toll collectors written, the rest planned)
+
+New lines for new events: tolls, trespass, Wanted and Hunted, aces arriving, hired escorts, takeovers.
+
+- The game can already play them. Its voices are lists of named lines, a line can be added to an existing voice, and each can have its own WAV or MP3 file. What is missing is choosing and sending a line when something happens.
+- New characters speak the new lines: a toll dispatcher for each house, the Junkers' lookout, bounty hunter aces. The original pilots keep their own voices, and no actor's voice is copied without permission.
+- Speech comes from a text-to-speech program that runs on the player's or developer's computer, or from people. A radio filter helps it fit in.
+- Record in batches, from a script kept with the code. Every line also shows as text, so a missing file is not a problem.
+- First batch: Liberty's toll collectors, two voices with ten lines each. The recordings are part of the program. `Rust/liberty-client/src/common/faction_voices/README.md` says how they were made.
+- Next: collectors for the other houses, in their own accents, and the trespass lines.
 
 ## Combat rating
 
@@ -256,11 +301,11 @@ Carrying faction gear without permission is an offense, discovered only by a sca
 ## Build order
 
 1. Combat rating and fleeing (combat rating works in play)
-2. Faction profiles, and standings on the reputation screen
-3. Tolls and territory warnings, using the influence tracker to tell who holds an area
-4. Permits and gear scans
+2. Faction profiles, and standings on the reputation screen (written, not yet tested in play)
+3. Tolls and territory warnings, by who owns the lane or base (work in play)
+4. Permits and gear scans (gear scans work in play, permits written, not yet tested in play)
 5. Signature equipment
-6. Backup and escorts. Heat levels up to Wanted work in play. Hunted is written, not yet tested in play
+6. Backup and escorts, and the first voices. Heat levels up to Wanted work in play. Hunted is written, not yet tested in play
 7. Finite fleets. Counting fleets (its step 1) can start any time after faction profiles
 
 The influence tracker records each faction's share of a system and moves it when ships are destroyed. It only writes to the log for now.
@@ -278,4 +323,17 @@ In `Liberty.ini`, section `[Factions]`:
 | `heat_quiet` | `180` | Seconds after the last kill before heat cools |
 | `heat_cooldown` | `120` | Seconds for one kill to cool off |
 | `flee_above` | `0.7` | Part of the strength around it that must be hostile before an ambient ship flees from the player |
+| `tolls` | `true` | Set to `false` for free trade lanes |
+| `toll_voices` | `true` | Set to `false` for the pilots' lines instead of the toll collectors |
+| `toll_voice_chance` | `0.33` | How often a toll is spoken after the first time, from 0 to 1. The chat always shows it |
+| `toll_rate` | `3` | Credits for each kilometer of lane |
+| `gear_scans` | `true` | Set to `false` to let patrols ignore the guns |
+| `gear_fine` | `0.25` | Part of the guns' price that is the fine |
+| `scan_chance` | not set | How likely each patrol is to scan the player, from 0 to 1, in place of the game's chances. `1` is good for testing |
+| `permits` | `true` | Set to `false` for no permits |
+| `permit_price` | `3000` | Credits at a standing of 0 |
+| `permit_minutes` | `120` | How long a permit lasts in space |
+| `territory` | `true` | Set to `false` for no trespass warnings |
+| `territory_km` | `10` | How far a base's space reaches |
+| `trespass_grace` | `120` | Seconds to dock or leave after the warning |
 | `kill_share` | `0.001` | Influence moved by one kill |

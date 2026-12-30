@@ -85,6 +85,7 @@ use crate::screens::as_window;
 use crate::screens::cast_window_to;
 use crate::screens::current;
 use crate::screens::element;
+use crate::screens::faction_item_text;
 use crate::screens::same_object;
 use crate::screens::size_to_model;
 use crate::screens::styled_list;
@@ -1672,6 +1673,11 @@ pub trait NeuroNetInventory: WindowControl {
         };
 
         let list = styled_list(TextStyle::Text);
+        if !base.show_ship.get()
+            && let Some(text) = faction_item_text(archetype_id)
+        {
+            RichText::read_text(&text, text.encode_utf16().count() as u32, &list, false);
+        }
         if text_ids != StringId::None {
             RichText::read_infocard(text_ids, &list);
         }

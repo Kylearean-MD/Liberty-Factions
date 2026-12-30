@@ -15,6 +15,8 @@ pub struct BribeOffer {
     pub resentful_groups: RefCell<Vec<ReputationGroupId>>,
     pub reputation: Cell<f32>,
     pub text_id: Cell<StringId>,
+    /// Liberty-Factions: it sells a permit, not an introduction.
+    pub permit: Cell<bool>,
     pub reference_count: Cell<i32>,
 }
 
@@ -27,6 +29,7 @@ impl BribeOffer {
             resentful_groups: RefCell::new(vec![ReputationGroupId::default(); 3]),
             reputation: Cell::new(0.0),
             text_id: Cell::new(StringId::default()),
+            permit: Cell::new(false),
             reference_count: Cell::new(1),
         })
     }

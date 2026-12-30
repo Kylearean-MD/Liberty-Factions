@@ -503,6 +503,8 @@ impl ContentPlayer {
         self.visited_npcs.borrow_mut().clear();
         self.known.borrow_mut().clear();
         self.stats.combat_rating.set(CombatRating::START);
+        self.stats.toll_debts.borrow_mut().clear();
+        self.stats.permits.borrow_mut().clear();
 
         let state = ini.position();
         while ini.read_header() {

@@ -869,7 +869,7 @@ impl CharacterScripts {
             character.affiliation.get(),
             &mut reputation,
         );
-        let friendly = reputation >= 0.0;
+        let friendly = reputation >= 0.0 || character.offer.sells_permit();
 
         if meetings == 0 {
             CharacterScripts::add_first_meeting_scripts(

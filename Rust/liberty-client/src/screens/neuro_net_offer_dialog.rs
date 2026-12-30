@@ -28,6 +28,7 @@ use crate::screens::KnowledgeMap;
 use crate::screens::OfferAnswer;
 use crate::screens::OfferDialogMode;
 use crate::screens::formatted_text_list;
+use crate::screens::permit_offer_list;
 use crate::screens::same_object;
 use glam::{Mat3, Vec3};
 use liberty_game::common::FormattedText;
@@ -104,7 +105,9 @@ impl NeuroNetOfferDialog {
         *self.callback.borrow_mut() = callback;
 
         let controls = self.controls();
-        let list = formatted_text_list(text);
+        let permit = permit_offer_list(text);
+        let is_permit = permit.is_some();
+        let list = permit.unwrap_or_else(|| formatted_text_list(text));
         controls.offer_text.set_scroll(0, 0);
         controls.offer_text.clear();
         controls.offer_text.append(&list);
@@ -112,6 +115,9 @@ impl NeuroNetOfferDialog {
         controls
             .title
             .replace_text_ids(Self::TITLES_BY_MODE[mode as usize]);
+        if is_permit {
+            controls.title.replace_text(Some("PERMIT"));
+        }
 
         if mode == OfferDialogMode::Mission
             || mode == OfferDialogMode::InformationOffer

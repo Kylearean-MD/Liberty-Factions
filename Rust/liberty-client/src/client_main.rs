@@ -19,6 +19,7 @@ use crate::common::ArchetypeClientIniSound;
 use crate::common::DisplayManager;
 use crate::common::DisplayMode;
 use crate::common::EffectArchetype;
+use crate::common::FactionVoices;
 use crate::common::Font;
 use crate::common::FrameTiming;
 use crate::common::GraphLibrary;
@@ -93,6 +94,7 @@ use liberty_platform::SystemCommand;
 use liberty_platform::VirtualKey;
 use liberty_platform::WindowIcon;
 use liberty_platform::WindowMessage;
+use liberty_platform::WindowMode;
 use liberty_platform::clock;
 use liberty_platform::eq_ignore_case;
 use liberty_platform::interop::user32;
@@ -368,7 +370,7 @@ impl ClientMain {
                 Self::set_application_running(
                     !GameMode::is_single_player()
                         || (config.run_inactive.get()
-                            && config.display.window_mode.get().is_windowed())
+                            && config.display.window_mode.get() != WindowMode::Fullscreen)
                         || Self::application_active(),
                 );
                 DisplayManager::activate(Self::application_active());
@@ -927,6 +929,7 @@ impl ClientMain {
 
         Chat::register_styles();
         Self::load_data(&ini_file);
+        FactionVoices::register();
         if !Self::pump_messages() {
             return false;
         }

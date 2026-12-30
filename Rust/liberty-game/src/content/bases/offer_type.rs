@@ -6,4 +6,6 @@ pub enum OfferType {
     Mission = 1,
     Rumor = 2,
     Knowledge = 3,
+    /// Liberty-Factions.
+    Permit = 4,
 }

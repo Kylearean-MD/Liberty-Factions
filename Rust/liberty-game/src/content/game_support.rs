@@ -10,16 +10,21 @@ use crate::content::ContentData;
 use crate::content::ContentModule;
 use crate::content::ContentObject;
 use crate::content::ContentObjectBase;
+use crate::content::FactionHail;
+use crate::content::GearScan;
 use crate::content::GuideWaypoint;
 use crate::content::IReferenceCounted;
 use crate::content::Influence;
 use crate::content::MissionKind;
 use crate::content::NpcObjectInfo;
 use crate::content::PathDirection;
+use crate::content::Permits;
 use crate::content::PlayerShipInfo;
 use crate::content::ReputationInstance;
 use crate::content::ShipClasses;
+use crate::content::Territory;
 use crate::content::TimerMessageRouter;
+use crate::content::Tolls;
 use crate::content::TradeLane;
 use crate::content::VectorSet;
 use crate::content::bases::BaseInfo;
@@ -478,6 +483,11 @@ impl ContentObject for GameSupport {
                 module.players.borrow().values().cloned().collect();
             for player in &players {
                 player.add_time(frame_time);
+                Territory::update(player, frame_time);
+                Tolls::collect(player);
+                FactionHail::update(player, frame_time);
+                GearScan::update(player, frame_time);
+                Permits::update(player, frame_time);
             }
         } else if let Some(destroyed) = any.downcast_ref::<ObjectDestroyedMessage>() {
             if let Some(player) = ContentPlayer::find_by_ship(destroyed.object.get()) {
@@ -486,6 +496,9 @@ impl ContentObject for GameSupport {
         } else if let Ok(lane) = any.clone().downcast::<TradelaneLeaveMessage>() {
             GameSupport::leave_trade_lane(&(lane as Rc<dyn TradelaneMessage>));
         } else if let Ok(lane) = any.clone().downcast::<TradelaneEnterMessage>() {
+            if let Some(player) = ContentPlayer::find_by_ship(lane.base.ship.get()) {
+                Tolls::enter(&player, lane.base.first_ring.get());
+            }
             GameSupport::enter_trade_lane(&(lane as Rc<dyn TradelaneMessage>));
         } else if let Some(jumped) = any.downcast_ref::<ShipJumpedMessage>() {
             if let Some(player) = ContentPlayer::find_by_ship(jumped.ship.get()) {

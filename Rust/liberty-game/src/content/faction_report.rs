@@ -4,6 +4,7 @@
 
 use crate::common::Reputation;
 use crate::common::ReputationGroupId;
+use crate::common::StringId;
 use crate::common::ai::BehaviorManager;
 use crate::common::ai::BehaviorType;
 use crate::common::ai::FleeBehavior;
@@ -13,7 +14,9 @@ use crate::content::Heat;
 use crate::content::HeatLevel;
 use crate::content::Influence;
 use crate::content::NpcShip;
+use crate::content::Permits;
 use crate::content::ReputationInstance;
+use crate::content::Standing;
 use crate::content::players::CombatRating;
 use crate::content::players::ContentPlayer;
 use crate::content::systems::SystemInfo;
@@ -28,10 +31,13 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 type Namer = fn(ReputationGroupId) -> String;
+type TextLoader = fn(StringId) -> Option<String>;
 
 thread_local! {
     static EVENTS: RefCell<VecDeque<(f64, String)>> = const { RefCell::new(VecDeque::new()) };
+    static NOTICES: RefCell<Vec<ReportLine>> = const { RefCell::new(Vec::new()) };
     static NAMER: Cell<Option<Namer>> = const { Cell::new(None) };
+    static TEXTS: Cell<Option<TextLoader>> = const { Cell::new(None) };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,6 +82,13 @@ impl FactionReport {
     pub fn set_namer(namer: Namer) {
         NAMER.with(|cell| cell.set(Some(namer)));
     }
+    /// Lets the client load the game's own texts.
+    pub fn set_texts(loader: TextLoader) {
+        TEXTS.with(|cell| cell.set(Some(loader)));
+    }
+    pub fn text(id: StringId) -> Option<String> {
+        TEXTS.with(Cell::get).and_then(|loader| loader(id))
+    }
     pub fn faction_name(faction: ReputationGroupId) -> String {
         NAMER
             .with(Cell::get)
@@ -93,7 +106,19 @@ impl FactionReport {
             events.truncate(Self::EVENTS);
         });
     }
+    /// An event that the player is told about, panel or not.
+    #[track_caller]
+    pub fn notice(text: String, tone: ReportTone) {
+        let line = ReportLine::new(tone, [text.clone()]);
+        NOTICES.with(|notices| notices.borrow_mut().push(line));
+        Self::event(text);
+    }
+    /// The notices since the last call.
+    pub fn take_notices() -> Vec<ReportLine> {
+        NOTICES.with(|notices| std::mem::take(&mut *notices.borrow_mut()))
+    }
     pub fn clear() {
+        NOTICES.with(|notices| notices.borrow_mut().clear());
         EVENTS.with(|events| events.borrow_mut().clear());
     }
     pub fn lines() -> Vec<ReportLine> {
@@ -106,6 +131,12 @@ impl FactionReport {
         match Self::player() {
             Some(player) => {
                 Self::add_rating(&player, &mut lines);
+                for (faction, left) in Permits::held(&player) {
+                    lines.push(ReportLine::text(format!(
+                        "{} permit: {left} left",
+                        Self::faction_name(faction)
+                    )));
+                }
                 match player.get_system() {
                     Some(system) if player.get_ship().is_some() => {
                         Self::add_shares(&player, &system, &mut lines);
@@ -120,7 +151,7 @@ impl FactionReport {
         Self::add_events(clock::timestamp(), &mut lines);
         lines
     }
-    fn player() -> Option<Rc<ContentPlayer>> {
+    pub(crate) fn player() -> Option<Rc<ContentPlayer>> {
         if !GameApi::single_player() {
             return None;
         }
@@ -159,7 +190,7 @@ impl FactionReport {
                 [
                     Self::faction_name(faction),
                     format!("{:.1}%", share * 100.0),
-                    format!("{standing:+.2}"),
+                    format!("{} {standing:+.2}", Standing::of(standing, false).name()),
                 ],
             ));
         }
@@ -300,6 +331,13 @@ mod tests {
         assert_eq!(lines.len(), 1 + FactionReport::EVENTS);
         assert!(lines[1].cells[0].ends_with("event 9"));
         assert!(lines[6].cells[0].ends_with("event 4"));
+    }
+    #[test]
+    fn a_notice_is_told_once() {
+        FactionReport::clear();
+        FactionReport::notice("stay out".to_string(), ReportTone::Hostile);
+        assert_eq!(FactionReport::take_notices().len(), 1);
+        assert!(FactionReport::take_notices().is_empty());
     }
     #[test]
     fn attitudes_have_the_games_limits() {

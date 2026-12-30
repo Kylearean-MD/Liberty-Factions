@@ -11,10 +11,14 @@ use crate::common::ReputationGroupId;
 use crate::common::SystemId;
 use crate::common::Universe;
 use crate::content::Attitude;
+use crate::content::FactionHail;
 use crate::content::FactionReport;
 use crate::content::Factions;
+use crate::content::GearScan;
 use crate::content::Heat;
 use crate::content::SystemZone;
+use crate::content::Territory;
+use crate::content::Tolls;
 use crate::content::players::ContentPlayer;
 use crate::content::systems::SystemInfo;
 use liberty_platform::Log;
@@ -103,6 +107,10 @@ impl Influence {
         SYSTEMS.with(|systems| systems.borrow_mut().clear());
         FactionReport::clear();
         Heat::clear();
+        FactionHail::clear();
+        Territory::clear();
+        Tolls::clear();
+        GearScan::clear();
     }
     /// Gives a system its starting shares when it is first entered. Its zones must be loaded.
     pub fn enter_system(system: &SystemInfo) {

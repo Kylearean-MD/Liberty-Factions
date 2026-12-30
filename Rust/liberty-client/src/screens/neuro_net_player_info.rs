@@ -44,6 +44,8 @@ use crate::screens::current;
 use crate::screens::dim_box;
 use crate::screens::draw_model_instance;
 use crate::screens::element;
+use crate::screens::faction_page::faction_label;
+use crate::screens::faction_page::faction_page;
 use crate::screens::same_object;
 use crate::screens::share_button_sides;
 use crate::screens::size_to_model;
@@ -310,6 +312,9 @@ impl NeuroNetPlayerInfo {
         controls.close_infocard_text.show();
 
         let list = styled_list(TextStyle::Text);
+        if let Some(text) = faction_page(faction.faction, faction.reputation) {
+            RichText::read_text(&text, text.encode_utf16().count() as u32, &list, false);
+        }
         RichText::read_infocard(infocard_id, &list);
         controls.infocard.clear();
         controls.infocard.append(&list);
@@ -435,7 +440,10 @@ impl Window3D for NeuroNetPlayerInfo {
             }
 
             let faction = element(&self.factions, self.first_shown_faction.get() + row_index);
-            controls.names[row].replace_text_ids(Reputation::get_name(faction.faction));
+            match faction_label(faction.faction, faction.reputation) {
+                Some(label) => controls.names[row].replace_text(Some(&label)),
+                None => controls.names[row].replace_text_ids(Reputation::get_name(faction.faction)),
+            }
             let mut color = NeuroNet::get_reputation_color(faction.reputation);
             if affiliation == faction.faction {
                 color = InterfaceColors::blink_color(color);

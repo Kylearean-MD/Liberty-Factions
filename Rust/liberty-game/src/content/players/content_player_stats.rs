@@ -1,6 +1,7 @@
 use crate::common::ArchetypeId;
 use crate::common::BaseId;
 use crate::common::ObjectId;
+use crate::common::ReputationGroupId;
 use crate::common::SystemId;
 use crate::content::ContentModule;
 use crate::content::MissionKind;
@@ -23,6 +24,10 @@ pub struct ContentPlayerStats {
     pub total_time_played: Cell<f32>,
     /// Liberty-Factions: see [`CombatRating`].
     pub combat_rating: Cell<f32>,
+    /// Liberty-Factions: credits owed to the owners of trade lanes, all above zero.
+    pub toll_debts: RefCell<BTreeMap<ReputationGroupId, i32>>,
+    /// Liberty-Factions: seconds left of each faction's permit.
+    pub permits: RefCell<BTreeMap<ReputationGroupId, f32>>,
     pub systems_visited: Rc<VectorSet<SystemId>>,
     pub bases_visited: Rc<VectorSet<BaseId>>,
     pub holes_visited: Rc<VectorSet<ObjectId>>,
@@ -39,6 +44,8 @@ impl ContentPlayerStats {
             random_missions_completed: RefCell::new(BTreeMap::new()),
             total_time_played: Cell::new(0.0),
             combat_rating: Cell::new(CombatRating::START),
+            toll_debts: RefCell::new(BTreeMap::new()),
+            permits: RefCell::new(BTreeMap::new()),
             systems_visited: VectorSet::new(),
             bases_visited: VectorSet::new(),
             holes_visited: VectorSet::new(),
@@ -81,6 +88,15 @@ impl ContentPlayerStats {
         if rating > CombatRating::START {
             file.push_str(&format!("combat_rating = {}\r\n", format_fixed_6(rating)));
         }
+        for (faction, debt) in self.toll_debts.borrow().iter() {
+            file.push_str(&format!("toll_debt = {faction}, {debt}\r\n"));
+        }
+        for (faction, seconds) in self.permits.borrow().iter() {
+            file.push_str(&format!(
+                "permit = {faction}, {}\r\n",
+                format_fixed_6(*seconds)
+            ));
+        }
 
         for system in self.systems_visited.base.borrow().iter() {
             file.push_str(&format!("sys_visited = {}\r\n", system));
@@ -114,6 +130,20 @@ impl ContentPlayerStats {
             if rating.is_finite() {
                 self.combat_rating
                     .set(rating.clamp(CombatRating::START, CombatRating::MAX));
+            }
+        } else if ini.is_value("toll_debt") {
+            let debt = ini.get_int(1);
+            if debt > 0 {
+                self.toll_debts
+                    .borrow_mut()
+                    .insert(ReputationGroupId::new(ini.get_int(0) as u32), debt);
+            }
+        } else if ini.is_value("permit") {
+            let seconds = ini.get_float(1);
+            if seconds.is_finite() && seconds > 0.0 {
+                self.permits
+                    .borrow_mut()
+                    .insert(ReputationGroupId::new(ini.get_int(0) as u32), seconds);
             }
         } else if ini.is_value("sys_visited") {
             self.systems_visited

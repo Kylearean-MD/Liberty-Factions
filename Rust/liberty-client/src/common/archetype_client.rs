@@ -4,6 +4,7 @@ use crate::PerformanceOptions;
 use crate::PerformanceOptionsEnumOptionType;
 use crate::audio::ClientSoundManager;
 use crate::common::EffectArchetype;
+use crate::common::FactionVoices;
 use crate::common::LodRanges;
 use crate::common::MaterialHookups;
 use crate::common::ModelLibraries;
@@ -2497,7 +2498,7 @@ impl ArchetypeClientSoundArchetypeBase {
         let file = sound.get_file();
         let contents = match voice {
             Some(voice) => voice.root().read_all(&file),
-            None => DataFolder::read_all_bytes(&file),
+            None => FactionVoices::read(&file).or_else(|| DataFolder::read_all_bytes(&file)),
         };
         if let Some(contents) = contents {
             let flat =

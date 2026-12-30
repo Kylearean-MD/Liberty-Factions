@@ -21,6 +21,7 @@ use crate::content::ContentObjectBase;
 use crate::content::ControlledObject;
 use crate::content::DockReservation;
 use crate::content::EmpathyEvent;
+use crate::content::FactionHail;
 use crate::content::Heat;
 use crate::content::Influence;
 use crate::content::LootProperties;
@@ -35,6 +36,7 @@ use crate::content::ReputationInstance;
 use crate::content::ReputationScale;
 use crate::content::ShipClasses;
 use crate::content::TimerMessageRouter;
+use crate::content::Tolls;
 use crate::content::VectorSet;
 use crate::content::comms::GcsDockEvent;
 use crate::content::comms::GcsEvent;
@@ -1269,7 +1271,9 @@ impl SpaceSupport {
         if r#type == ObjectType::TradelaneRing {
             if let Some(player) = ContentPlayer::find_by_ship(request.ship.get()) {
                 let result = player.check_trade_lane(request.target.get(), request.next_ring.get());
-                if result == TradeLaneAccess::Denied || result == TradeLaneAccess::OutsideException
+                if result == TradeLaneAccess::Denied
+                    || result == TradeLaneAccess::OutsideException
+                    || !Tolls::may_enter(&player, request.target.get())
                 {
                     response = DockHostResponse::AccessDenied;
                 }
@@ -1352,6 +1356,7 @@ impl ContentObject for SpaceSupport {
                 system.cancel_comm(done.line.get());
             }
             module.gcs_manager.comm_done(&done);
+            FactionHail::comm_done(&done);
         } else if let Some(request) = as_message::<FormationRequestMessage>(&any) {
             let system = SystemInfo::require(request.base.system.get());
             let response = NpcGroups::join_formation(

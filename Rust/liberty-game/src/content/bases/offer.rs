@@ -4,6 +4,7 @@ use crate::content::BribeOffer;
 use crate::content::IReferenceCounted;
 use crate::content::KnowRecord;
 use crate::content::MissionCreateInfo;
+use crate::content::Permits;
 use crate::content::ReputationInstance;
 use crate::content::bases::BaseSupport;
 use crate::content::bases::Character;
@@ -31,6 +32,7 @@ impl Offer {
     pub const MISSION_OFFER_WEIGHT: f32 = 30.0;
     pub const BRIBE_OFFER_WEIGHT: f32 = 20.0;
     pub const KNOWLEDGE_OFFER_WEIGHT: f32 = 15.0;
+    pub const PERMIT_OFFER_WEIGHT: f32 = 40.0;
     pub fn new() -> Rc<Self> {
         Rc::new_cyclic(|this| Self {
             this: this.clone(),
@@ -56,6 +58,12 @@ impl Offer {
             counted.add_reference();
         }
     }
+    pub fn sells_permit(&self) -> bool {
+        let content = self.content.borrow().clone();
+        content
+            .and_then(|content| (content as Rc<dyn Any>).downcast::<BribeOffer>().ok())
+            .is_some_and(|offer| offer.permit.get())
+    }
     pub fn clear(&self) {
         let content = self.content.borrow().clone();
         if let Some(counted) = content.as_ref().and_then(reference_counted) {
@@ -74,13 +82,17 @@ impl Offer {
                 Player::inspect_cash(player.client, &mut cash);
                 if cash as u32 >= bribe.cost.get() {
                     Player::adjust_cash(player.client, (bribe.cost.get() as i32).wrapping_neg());
-                    Empathy::apply_bribe(
-                        player.get_reputation(),
-                        bribe.reputation.get(),
-                        bribe.faction.get(),
-                        true,
-                    );
-                    BaseSupport::notify_bribe(player);
+                    if bribe.permit.get() {
+                        Permits::grant(player, bribe.faction.get());
+                    } else {
+                        Empathy::apply_bribe(
+                            player.get_reputation(),
+                            bribe.reputation.get(),
+                            bribe.faction.get(),
+                            true,
+                        );
+                        BaseSupport::notify_bribe(player);
+                    }
                 } else {
                     accepted = false;
                 }

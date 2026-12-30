@@ -43,6 +43,7 @@ use crate::screens::NeuroNetNavMap;
 use crate::screens::Player;
 use crate::screens::append_style;
 use crate::screens::current;
+use crate::screens::faction_item_text;
 use crate::screens::read_rich_text;
 use crate::screens::same_object;
 use crate::screens::size_to_model;
@@ -327,6 +328,7 @@ impl NeuroNetHelp {
                     }
                 }
             }
+            let mut faction_text = None;
             if r#type == ObjectType::Loot {
                 controls.title.replace_text(Some(&NeuroNet::text()));
                 if let Some(loot) = common_object
@@ -334,6 +336,7 @@ impl NeuroNetHelp {
                     .and_then(|object| object.downcast::<Loot>())
                     && let Some(contents) = loot.contents_archetype()
                 {
+                    faction_text = faction_item_text(contents.get_id());
                     infocard = match GoodList::find_by_archetype(contents.get_id()) {
                         Some(good) => good.ids_info.get(),
                         None => contents.archetype_root_base().ids_info.get(),
@@ -342,6 +345,9 @@ impl NeuroNetHelp {
             }
             if !NeuroNet::text().is_empty() {
                 Self::append_neuro_net_text(&list);
+            }
+            if let Some(text) = faction_text {
+                RichText::read_text(&text, text.encode_utf16().count() as u32, &list, false);
             }
             if infocard != StringId::None {
                 RichText::read_infocard(infocard, &list);

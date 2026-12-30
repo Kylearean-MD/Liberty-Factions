@@ -396,6 +396,33 @@ impl Chat {
             );
         }
     }
+    /// Liberty-Factions: writes a line of the game's own in the chat, single player included. False when there is no
+    /// chat to write in.
+    pub fn show_notice(text: &str, color: Rgba) -> bool {
+        Self::create_message_window();
+        if Self::chat_log().is_none() || Self::message_window().is_none() {
+            return false;
+        }
+        if !Self::message_window_shown() {
+            Self::show_message_window(true);
+        }
+        let attributes = TextRenderAttributes::new_new_flags_new_color(0x00, 0);
+        attributes.set_r(color.r);
+        attributes.set_g(color.g);
+        attributes.set_b(color.b);
+        let line = Self::new_log_line();
+        add_node(
+            &line,
+            TextAttributesNode::new_new_attributes_new_mask_new_default_mask(
+                &attributes,
+                0xFFFFFFFF,
+                0,
+            ),
+        );
+        add_node(&line, text_node(text));
+        Self::rebuild_chat_log();
+        true
+    }
     pub fn new_log_line() -> Rc<dyn RenderDisplayList> {
         match Self::chat_log() {
             Some(log) => log.new_line(),

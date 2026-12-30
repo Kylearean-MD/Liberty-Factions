@@ -13,6 +13,7 @@ use crate::content::MissionCreateInfoBase;
 use crate::content::NpcCharacter;
 use crate::content::NpcCharacterBase;
 use crate::content::NpcMission;
+use crate::content::Permits;
 use crate::content::ReputationInstance;
 use crate::content::ReputationScale;
 use crate::content::RumorRecord;
@@ -119,6 +120,20 @@ impl NpcRecord {
                 .push((OfferType::Rumor, best_rumor_weight as f32));
         }
 
+        // Dealers have nothing to say, so they do not sell permits either.
+        let talks = !bribes.is_empty() || !rumors.is_empty();
+        let permit = Permits::offer(affiliation, player).filter(|_| talks);
+        if permit.is_some() {
+            // People speak to nobody below a standing of 0, but business is business.
+            if reputation < 0.0 {
+                choices.base.borrow_mut().clear();
+            }
+            choices
+                .base
+                .borrow_mut()
+                .push((OfferType::Permit, Offer::PERMIT_OFFER_WEIGHT));
+        }
+
         if choices.base.borrow().is_empty() {
             return;
         }
@@ -214,6 +229,9 @@ impl NpcRecord {
                 let picked = candidates.pick();
                 let rumor = candidates.base.borrow()[picked as usize].0.clone();
                 *offer.content.borrow_mut() = Some(rumor);
+            }
+            OfferType::Permit => {
+                *offer.content.borrow_mut() = permit.map(|permit| permit as Rc<dyn IOfferContent>);
             }
         }
     }

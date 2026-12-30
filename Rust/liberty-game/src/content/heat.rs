@@ -144,9 +144,15 @@ impl Heat {
         {
             return;
         }
-        let id = system.get_id();
+        Self::raise(system.get_id(), victim, 1.0);
+    }
+    /// Raises a faction's heat for something the player did to it.
+    pub fn raise(id: SystemId, victim: ReputationGroupId, amount: f32) {
+        if !Self::is_enabled() {
+            return;
+        }
         let before = Self::heat(id, victim);
-        let heat = (before + 1.0).min(Self::MAX);
+        let heat = (before + amount).min(Self::MAX);
         HEAT.with(|records| {
             records.borrow_mut().insert(
                 (id, victim.value),
